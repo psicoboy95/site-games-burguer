@@ -1,0 +1,121 @@
+import React, { useState, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { toast } from 'sonner';
+import Navbar from '@/components/landing/Navbar';
+import Hero from '@/components/landing/Hero';
+import MenuSection from '@/components/landing/MenuSection';
+import OrderTracker from '@/components/landing/OrderTracker';
+import WhatsAppButton from '@/components/landing/WhatsAppButton';
+import Footer from '@/components/landing/Footer';
+
+const CATEGORIES_ORDER = ['tradicionais', 'artesanais', 'combos', 'batatas', 'bebidas'];
+const WHATSAPP_NUMBER = '5500000000000';
+
+export default function Home() {
+  const [activeCategory, setActiveCategory] = useState('tradicionais');
+  const [cart, setCart] = useState([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  const { data: menuItems = [], isLoading } = useQuery({
+    queryKey: ['menu-items'],
+    queryFn: () => base44.entities.MenuItem.list(),
+  });
+
+  const itemsByCategory = CATEGORIES_ORDER.reduce((acc, cat) => {
+    acc[cat] = menuItems.filter((item) => item.category === cat);
+    return acc;
+  }, {});
+
+  const scrollToMenu = () => {
+    menuRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleCategoryClick = (id) => {
+    setActiveCategory(id);
+    const el = document.getElementById(`section-${id}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const addToCart = (item) => {
+    setCart((prev) => {
+      const existing = prev.find((c) => c.id === item.id);
+      if (existing) {
+        return prev.map((c) => (c.id === item.id ? { ...c, qty: c.qty + 1 } : c));
+      }
+      return [...prev, { id: item.id, name: item.name, price: item.price, qty: 1 }];
+    });
+    toast.success(`${item.name} adicionado!`, { duration: 1500 });
+  };
+
+  const updateQty = (id, newQty) => {
+    if (newQty <= 0) {
+      setCart((prev) => prev.filter((c) => c.id !== id));
+    } else {
+      setCart((prev) => prev.map((c) => (c.id === id ? { ...c, qty: newQty } : c)));
+    }
+  };
+
+  const removeFromCart = (id) => {
+    setCart((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const handleCheckout = () => {
+    if (cart.length === 0) return;
+
+    let message = '🎮 *PEDIDO GAMES BURGUER* 🍔\n\n';
+    message += '━━━━━━━━━━━━━━━━━━\n';
+    cart.forEach((item) => {
+      message += `▸ ${item.qty}x ${item.name} — R$ ${(item.price * item.qty).toFixed(2).replace('.', ',')}\n`;
+    });
+    const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    message += '━━━━━━━━━━━━━━━━━━\n';
+    message += `💰 *TOTAL: R$ ${total.toFixed(2).replace('.', ',')}*\n\n`;
+    message += 'Gostaria de finalizar esse pedido! 🚀';
+
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, '_blank');
+    setCartOpen(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <Navbar activeCategory={activeCategory} onCategoryClick={handleCategoryClick} />
+
+      <Hero onStartOrder={scrollToMenu} />
+
+      {/* Menu */}
+      <div ref={menuRef} className="max-w-7xl mx-auto px-4 sm:px-6">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-24">
+            <div className="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+          </div>
+        ) : (
+          CATEGORIES_ORDER.map((cat) => (
+            <MenuSection
+              key={cat}
+              category={cat}
+              items={itemsByCategory[cat]}
+              onAddItem={addToCart}
+            />
+          ))
+        )}
+      </div>
+
+      <Footer />
+
+      {/* Order Tracker */}
+      <OrderTracker
+        cart={cart}
+        onUpdateQty={updateQty}
+        onRemove={removeFromCart}
+        onCheckout={handleCheckout}
+        isOpen={cartOpen}
+        onToggle={() => setCartOpen(!cartOpen)}
+      />
+
+      {/* WhatsApp floating button */}
+      <WhatsAppButton cart={cart} />
+    </div>
+  );
+}
